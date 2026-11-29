@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IMSI Catcher Dashboard · v009.2</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root { --bg-color:#121212; --surface-color:#1e1e1e; --text-primary:#e0e0e0; --text-secondary:#a0a0a0; --accent-color:#bb86fc; --border-color:#333; --hover-color:#2c2c2c; --th-bg:#252525; --danger:#f44336; --success:#4caf50; --bar-bg:#333; --row-odd:#1e1e1e; --row-even:#262626; --warn:#ff9800; }
+        [data-theme="nord"] { --bg-color:#2e3440; --surface-color:#3b4252; --text-primary:#eceff4; --text-secondary:#d8dee9; --accent-color:#88c0d0; --border-color:#4c566a; --hover-color:#4c566a; --th-bg:#434c5e; --danger:#bf616a; --success:#a3be8c; --bar-bg:#4c566a; --row-odd:#3b4252; --row-even:#434c5e; --warn:#ebcb8b; }
+        [data-theme="light"] { --bg-color:#f5f5f5; --surface-color:#fff; --text-primary:#333; --text-secondary:#666; --accent-color:#6200ea; --border-color:#e0e0e0; --hover-color:#f0f0f0; --th-bg:#fafafa; --danger:#d32f2f; --success:#388e3c; --bar-bg:#eee; --row-odd:#fff; --row-even:#f7f7f7; --warn:#e65100; }
+        body { font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif; background:var(--bg-color); color:var(--text-primary); margin:0; padding:20px; box-sizing:border-box; transition:background-color .3s,color .3s; }
+        .header-bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; flex-wrap:wrap; gap:10px; }
+        h1 { font-size:24px; font-weight:600; margin:0; color:var(--accent-color); }
+        .controls { display:flex; gap:15px; align-items:center; flex-wrap:wrap; background:var(--surface-color); padding:12px; border-radius:8px; border:1px solid var(--border-color); margin-bottom:15px; }
+        .control-group { display:flex; align-items:center; gap:8px; font-size:14px; }
+        input[type="text"],select { background:var(--bg-color); color:var(--text-primary); border:1px solid var(--border-color); padding:6px 10px; border-radius:4px; outline:none; }
+        input[type="text"]:focus,select:focus { border-color:var(--accent-color); }
+        button,select { cursor:pointer; }
+        button { background:var(--surface-color); color:var(--text-primary); border:1px solid var(--border-color); padding:6px 12px; border-radius:4px; transition:background .2s; }
+        button:hover { background:var(--hover-color); }
+        .unique-counter { background:var(--surface-color); border:1px solid var(--accent-color); padding:8px 16px; border-radius:8px; font-weight:bold; font-size:15px; display:flex; align-items:center; gap:10px; }
+        .unique-counter span { color:var(--accent-color); font-size:18px; }
+        .tabs { display:flex; gap:10px; margin-bottom:15px; border-bottom:1px solid var(--border-color); padding-bottom:10px; flex-wrap:wrap; }
+        .tab-btn { background:transparent; border:none; color:var(--text-secondary); font-size:16px; font-weight:600; padding:8px 16px; border-radius:6px; transition:all .2s; }
+        .tab-btn:hover { background:var(--hover-color); color:var(--text-primary); }
+        .tab-btn.active { background:var(--accent-color); color:var(--bg-color); }
+        .view-section { display:none; } .view-section.active { display:block; }
+        #map { height:600px; width:100%; border-radius:8px; border:1px solid var(--border-color); z-index:1; }
+        .dropdown { position:relative; display:inline-block; }
+        .dropdown-content { display:none; position:absolute; background:var(--surface-color); min-width:180px; box-shadow:0 4px 12px rgba(0,0,0,.5); border:1px solid var(--border-color); border-radius:6px; z-index:100; padding:8px 0; max-height:300px; overflow-y:auto; }
+        .dropdown-content.show { display:block; }
+        .dropdown-content label { display:block; padding:6px 12px; font-size:14px; cursor:pointer; white-space:nowrap; }
+        .dropdown-content label:hover { background:var(--hover-color); }
+        .dropdown-content input { margin-right:8px; accent-color:var(--accent-color); }
+        .status-container { display:flex; align-items:center; gap:12px; font-size:13px; }
+        .status-dot { width:10px; height:10px; border-radius:50%; background:gray; }
+        .status-dot.green { background:var(--success); box-shadow:0 0 6px var(--success); }
+        .status-dot.red { background:var(--danger); box-shadow:0 0 6px var(--danger); }
+
+        /* Scroll containers */
+        .table-container { background:var(--surface-color); border-radius:8px; border:1px solid var(--border-color); overflow:auto; max-height:calc(100vh - 280px); box-shadow:0 4px 6px rgba(0,0,0,.2); position:relative; }
+        table { width:100%; border-collapse:separate; border-spacing:0; text-align:left; font-size:13px; }
+        th,td { padding:8px 10px; border-bottom:1px solid var(--border-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        /* STICKY HEADER — th must remain position:sticky (NOT relative) */
+        th { background:var(--th-bg); color:var(--text-secondary); font-weight:600; text-transform:uppercase; font-size:11px; letter-spacing:.5px; position:-webkit-sticky; position:sticky; top:0; z-index:10; user-select:none; cursor:pointer; box-shadow:0 2px 4px rgba(0,0,0,.25); }
+        th:hover { color:var(--text-primary); }
+        th .sort-arrow { font-size:10px; margin-left:5px; opacity:.5; }
+        th.sorted .sort-arrow { opacity:1; color:var(--accent-color); }
+        th.dragging { opacity:.5; } th.drop-target { border-left:2px solid var(--accent-color); }
+        /* Unique table headers: sortable ones get pointer, others default */
+        #unique-table th { cursor: default; }
+        #unique-table th.sortable { cursor: pointer; }
+
+        tbody tr:nth-child(odd) td { background:var(--row-odd); }
+        tbody tr:nth-child(even) td { background:var(--row-even); }
+        tbody tr:hover td { background:var(--hover-color); }
+        td { transition:color .1s; }
+        td.clickable { cursor:pointer; }
+        td.clickable:hover { color:var(--accent-color); text-decoration:underline; }
+        @keyframes flashRed { 0%{background:rgba(244,67,54,.8);} 50%{background:transparent;} 100%{background:rgba(244,67,54,.8);} }
+        tbody tr.alert-row td { animation:flashRed 1.5s infinite; font-weight:bold; color:#fff; }
+        .resizer { position:absolute; top:0; right:0; bottom:0; width:5px; cursor:col-resize; z-index:20; }
+        .resizer:hover,.resizer.resizing { background:var(--accent-color); }
+        .empty-state { text-align:center; padding:40px; color:var(--text-secondary); font-style:italic; }
+
+        /* Virtual-scroll sentinel */
+        tr.sentinel-row td {
+            text-align:center; padding:14px; color:var(--text-secondary);
+            font-style:italic; background:var(--th-bg) !important;
+            border-top:1px dashed var(--border-color);
+        }
+
+        .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:20px; }
+        .stat-card { background:var(--surface-color); border-radius:8px; border:1px solid var(--border-color); padding:20px; }
+        .stat-card .stat-card-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px; }
+        .stat-card h2 { margin:0; font-size:18px; color:var(--accent-color); border-bottom:1px solid var(--border-color); padding-bottom:10px; flex:1; }
+        .stat-card .stat-card-head button { padding:4px 10px; font-size:12px; }
+        .stat-list { list-style:none; padding:0; display:flex; flex-direction:column; gap:12px; }
+        .stat-item { display:flex; flex-direction:column; gap:4px; }
+        .stat-info { display:flex; justify-content:space-between; font-size:13px; }
+        .stat-name { font-weight:600; max-width:80%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .stat-name.clickable { cursor:pointer; }
+        .stat-name.clickable:hover { color:var(--accent-color); text-decoration:underline; }
+        .stat-bar-container { background:var(--bar-bg); height:8px; border-radius:4px; overflow:hidden; }
+        .stat-bar { height:100%; background:var(--accent-color); border-radius:4px; transition:width .5s; }
+
+        ::-webkit-scrollbar { width:10px; height:10px; }
+        ::-webkit-scrollbar-track { background:var(--bg-color); }
+        ::-webkit-scrollbar-thumb { background:var(--border-color); border-radius:5px; }
+        .action-btn { padding:3px 7px; font-size:13px; border-radius:4px; }
+        #cell-filter-chip { display:none; margin-bottom:12px; padding:10px 14px; background:var(--surface-color); border:2px solid var(--accent-color); border-radius:6px; font-size:14px; }
+        #cell-filter-chip.active { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+        #cell-filter-chip button { padding:3px 10px; font-size:13px; }
+        .sparkline { vertical-align:middle; }
+
+        /* Suspicious badge */
+        .suspicious-badge {
+            display:inline-block; margin-left:4px; padding:1px 4px;
+            background:var(--warn); color:#000; border-radius:3px;
+            font-size:10px; font-weight:bold; line-height:1.4;
+        }
+
+        /* IMSI drawer */
+        #imsi-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:900; }
+        #imsi-backdrop.show { display:block; }
+        #imsi-drawer { position:fixed; top:0; right:0; width:min(600px,100vw); height:100vh; background:var(--surface-color); border-left:1px solid var(--border-color); box-shadow:-6px 0 20px rgba(0,0,0,.5); z-index:1000; transform:translateX(105%); transition:transform .22s ease; display:flex; flex-direction:column; }
+        #imsi-drawer.show { transform:translateX(0); }
+        #imsi-drawer .drawer-head { display:flex; justify-content:space-between; align-items:center; padding:16px; border-bottom:1px solid var(--border-color); gap:12px; }
+        #imsi-drawer .drawer-head h2 { margin:0; font-size:16px; color:var(--accent-color); word-break:break-all; }
+        #imsi-drawer .drawer-body { flex:1; overflow:auto; padding:12px; }
+        #imsi-drawer table { font-size:12px; }
+        #imsi-drawer .close-btn { font-size:18px; padding:4px 10px; }
+        #imsi-drawer-summary {
+            display:flex; flex-wrap:wrap; gap:8px 16px; font-size:13px;
+            padding:10px 12px; margin-bottom:12px;
+            background:var(--bg-color); border:1px solid var(--border-color);
+            border-radius:6px;
+        }
+        #imsi-drawer-summary .s-label { color:var(--text-secondary); }
+        #imsi-drawer-summary b { color:var(--accent-color); }
+
+        /* Drawer resize handle */
+        #imsi-drawer-resizer {
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 6px;
+            cursor: col-resize;
+            background: transparent;
+            z-index: 10;
+            user-select: none;
+        }
+        #imsi-drawer-resizer:hover,
+        #imsi-drawer-resizer.resizing {
+            background: var(--accent-color);
+        }
+    </style>
+</head>
+<body>
+    <div class="header-bar">
+        <h1>IMSI Catcher Dashboard · v009.2</h1>
+        <div class="status-container">
+            <div id="status-dot" class="status-dot"></div>
+            <span id="status-text">Connecting via SSE...</span>
+        </div>
+    </div>
+    <div class="controls">
+        <div class="unique-counter">Unique IMSIs: <span id="unique-count">0</span></div>
+        <div class="control-group"><input type="text" id="search" placeholder="Search all fields..." style="width:200px;"></div>
+        <div class="control-group"><button id="pause-btn">Pause UI</button></div>
+        <div class="control-group"><label><input type="checkbox" id="auto-scroll" checked> Auto-scroll</label></div>
+        <div class="dropdown"><button id="col-btn">Columns &#9660;</button><div id="col-dropdown" class="dropdown-content"></div></div>
+        <div class="control-group">
+            <select id="theme-select"><option value="dark">Dark Theme</option><option value="nord">Nord (Dark)</option><option value="light">Light Theme</option></select>
+        </div>
+        <div class="control-group"><button id="csv-btn">Export CSV</button></div>
+        <div class="control-group"><button id="backup-btn" title="Download a snapshot of the SQLite database">Download DB</button></div>
+    </div>
+    <div class="tabs">
+        <button class="tab-btn active" data-target="view-data">Live Data</button>
+        <button class="tab-btn" data-target="view-unique">Unique IMSIs</button>
+        <button class="tab-btn" data-target="view-stats">Statistics</button>
+        <button class="tab-btn" data-target="view-cells">Cells</button>
+        <button class="tab-btn" data-target="view-map">Map</button>
+    </div>
+    <div id="view-data" class="view-section active">
+        <div id="cell-filter-chip">
+            🔍 Filtering IMSIs seen on cell: <b id="cell-filter-text"></b>
+            <button id="cell-filter-clear">Clear filter</button>
+        </div>
+        <div class="table-container" id="table-container">
+            <table id="data-table"><thead><tr id="header-row"></tr></thead><tbody></tbody></table>
+            <div id="empty-state" class="empty-state" style="display:none;">No data to display.</div>
+        </div>
+    </div>
+    <div id="view-unique" class="view-section">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h2 style="margin:0;color:var(--accent-color);font-size:18px;">Unique IMSIs</h2>
+            <button id="unique-csv-btn">Export unique IMSIs CSV</button>
+        </div>
+        <div class="table-container" id="unique-table-container">
+            <table id="unique-table"><thead><tr id="unique-header-row"></tr></thead><tbody></tbody></table>
+            <div id="unique-empty-state" class="empty-state" style="display:none;">No unique IMSIs captured yet.</div>
+        </div>
+    </div>
+    <div id="view-stats" class="view-section">
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-card-head">
+                    <h2>List Countries</h2>
+                    <button class="stat-export-btn" data-stat="country">Export CSV</button>
+                </div>
+                <ul id="stats-country" class="stat-list"><li class="empty-state">Waiting...</li></ul>
+            </div>
+            <div class="stat-card">
+                <div class="stat-card-head">
+                    <h2>List Operators</h2>
+                    <button class="stat-export-btn" data-stat="operator">Export CSV</button>
+                </div>
+                <ul id="stats-operator" class="stat-list"><li class="empty-state">Waiting...</li></ul>
+            </div>
+            <div class="stat-card">
+                <div class="stat-card-head">
+                    <h2>List IMSIs <span style="font-size:12px;color:var(--text-secondary);font-weight:400;">(by detections)</span></h2>
+                    <button class="stat-export-btn" data-stat="imsi">Export CSV</button>
+                </div>
+                <ul id="stats-imsi" class="stat-list"><li class="empty-state">Waiting...</li></ul>
+            </div>
+        </div>
+    </div>
+    <div id="view-cells" class="view-section">
+        <div class="stat-card" style="margin-bottom:20px;">
+            <div class="stat-card-head">
+                <h2 style="margin:0;">Serving Cells
+                    <span style="font-size:12px;color:var(--text-secondary);font-weight:400;"> (click 🔍 to filter Live Data to that cell)</span>
+                </h2>
+                <button id="cells-csv-btn">Export cells CSV</button>
+            </div>
+            <div class="table-container" style="max-height:380px; margin-top:12px;">
+                <table id="serving-table">
+                    <thead><tr>
+                        <th>MCC</th><th>MNC</th><th>LAC</th><th>Cell ID</th>
+                        <th>ARFCN / Freq</th><th>BSIC</th>
+                        <th>Signal</th>
+                        <th>First Seen</th><th>Last Seen</th><th>Hits</th><th>Actions</th>
+                    </tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="serving-empty" class="empty-state" style="display:none;">No serving cells detected yet.</div>
+            </div>
+        </div>
+        <div class="stat-card" style="margin-bottom:20px;">
+            <h2>Suspicious IMSIs <span style="font-size:12px;color:var(--text-secondary);font-weight:400;">(single-appearance, foreign MCC)</span></h2>
+            <div class="table-container" style="max-height:340px;">
+                <table id="suspicious-table">
+                    <thead><tr>
+                        <th>IMSI</th><th>From Country</th><th>Serving Cell</th>
+                        <th>Operator</th><th>Timestamp</th>
+                    </tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="suspicious-empty" class="empty-state">No suspicious IMSIs detected.</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <h2>Neighbor Cells <span style="font-size:12px;color:var(--text-secondary);font-weight:400;">(from SI2 / SI2bis / SI2ter)</span></h2>
+            <div class="table-container" style="max-height:420px;">
+                <table id="neighbors-table">
+                    <thead><tr>
+                        <th>ARFCN / Freq</th><th>BSIC</th><th>Source</th>
+                        <th>First Seen</th><th>Last Seen</th><th>Hits</th>
+                    </tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="neighbors-empty" class="empty-state" style="display:none;">No neighbor cells detected yet.</div>
+            </div>
+        </div>
+    </div>
+    <div id="view-map" class="view-section"><div id="map"></div></div>
+
+    <!-- IMSI drawer -->
+    <div id="imsi-backdrop"></div>
+    <div id="imsi-drawer">
+        <div id="imsi-drawer-resizer" title="Drag to resize"></div>
+        <div class="drawer-head">
+            <h2 id="imsi-drawer-title">IMSI</h2>
+            <button class="close-btn" id="imsi-drawer-close" title="Close">✕</button>
+        </div>
+        <div class="drawer-body">
+            <div id="imsi-drawer-summary"></div>
+            <div class="table-container" style="max-height:none;">
+                <table id="imsi-drawer-table">
+                    <thead><tr>
+                        <th>Cell</th><th>ARFCN / Freq</th><th>BSIC</th>
+                        <th>First Seen</th><th>Last Seen</th><th>Hits</th>
+                    </tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div id="imsi-drawer-empty" class="empty-state" style="display:none;">No cell records for this IMSI yet.</div>
+        </div>
+    </div>
+
+    <script>
+        // ================== Global state ==================
+        let lastRowId = 0, allData = [], alerts = [], isPaused = false, pendingRender = false;
+        const MAX_CACHE = 10000;
+        let sortState = { column: null, asc: true };
+        let cellFilter = null;
+
+        // Server-backed unique IMSIs cache
+        let uniqueImsisData = [];           // [{imsi, hits, first_seen, last_seen, ...}]
+        let imsiHitsMap = new Map();        // imsi -> hits (used by Live Data)
+        let uniqueTotalAll = 0;             // global unique count (for header counter)
+        let uniqueRefreshSeq = 0;           // stale-response guard
+        let uniqueSortState = { column: null, asc: true };
+
+        // Suspicious detection
+        let suspiciousImsis = new Set();
+        let suspiciousRecords = [];
+
+        // Virtual scroll config
+        const PAGE_SIZE = 500;
+        const VIRTUAL_THRESHOLD = 2000;
+
+        // Live Data columns — includes new Hits column
+        let columns = [
+            { key:'rowid', label:'#', visible:true, width:60, searchable:false },
+            { key:'tmsi1', label:'TMSI-1', visible:true, width:100, searchable:true },
+            { key:'tmsi2', label:'TMSI-2', visible:true, width:100, searchable:true },
+            { key:'imsi', label:'IMSI', visible:true, width:160, searchable:true },
+            { key:'hits', label:'Hits', visible:true, width:70, searchable:false },
+            { key:'imsicountry', label:'Country', visible:true, width:140, searchable:true },
+            { key:'imsibrand', label:'Brand', visible:true, width:120, searchable:true },
+            { key:'imsioperator', label:'Operator', visible:true, width:200, searchable:true },
+            { key:'mcc', label:'MCC', visible:true, width:70, searchable:true },
+            { key:'mnc', label:'MNC', visible:true, width:70, searchable:true },
+            { key:'lac', label:'LAC', visible:true, width:80, searchable:true },
+            { key:'cell', label:'Cell ID', visible:true, width:80, searchable:true },
+            { key:'antenna_nr', label:'Antenna', visible:false, width:70, searchable:false },
+            { key:'signal_dbm', label:'Signal', visible:true, width:70, searchable:false },
+            { key:'timeslot', label:'Slot', visible:true, width:60, searchable:false },
+            { key:'sub_slot', label:'Sub Slot', visible:true, width:70, searchable:false },
+            { key:'stamp', label:'Timestamp', visible:true, width:160, searchable:false }
+        ];
+
+        // Unique IMSIs — fixed columns (server-side aggregate fields)
+        const uniqueColumns = [
+            { key: 'imsi',         label: 'IMSI',       width: 160, sortable: true },
+            { key: 'imsicountry',  label: 'Country',    width: 140, sortable: true },
+            { key: 'imsibrand',    label: 'Brand',      width: 120, sortable: true },
+            { key: 'imsioperator', label: 'Operator',   width: 200, sortable: true },
+            { key: 'mcc',          label: 'MCC',        width: 70,  sortable: true },
+            { key: 'mnc',          label: 'MNC',        width: 70,  sortable: true },
+            { key: 'hits',         label: 'Hits',       width: 70,  sortable: true },
+            { key: 'first_seen',   label: 'First Seen', width: 160, sortable: true },
+            { key: 'last_seen',    label: 'Last Seen',  width: 160, sortable: true },
+        ];
+
+        const tbody = document.querySelector('#data-table tbody'), headerRow = document.getElementById('header-row'),
+              tableContainer = document.getElementById('table-container'), emptyState = document.getElementById('empty-state');
+        const uniqueTbody = document.querySelector('#unique-table tbody'), uniqueHeaderRow = document.getElementById('unique-header-row'),
+              uniqueTableContainer = document.getElementById('unique-table-container'),
+              uniqueEmptyState = document.getElementById('unique-empty-state');
+        const statusDot = document.getElementById('status-dot'), statusText = document.getElementById('status-text'),
+              searchInput = document.getElementById('search'), autoScrollCheckbox = document.getElementById('auto-scroll'),
+              themeSelect = document.getElementById('theme-select'), colBtn = document.getElementById('col-btn'),
+              colDropdown = document.getElementById('col-dropdown'), pauseBtn = document.getElementById('pause-btn'),
+              csvBtn = document.getElementById('csv-btn'), uniqueCountSpan = document.getElementById('unique-count'),
+              cellFilterChip = document.getElementById('cell-filter-chip'),
+              cellFilterText = document.getElementById('cell-filter-text'),
+              cellFilterClear = document.getElementById('cell-filter-clear');
+
+        let map = null;
+        let mapMarkers = L.layerGroup();
+
+        // Virtual scroll pagination state
+        let dataPagination = { rows: [], rendered: 0 };
+        let uniquePagination = { rows: [], rendered: 0 };
+        let dataSentinelObserver = null;
+        let uniqueSentinelObserver = null;
+
+        // Stats data (for CSV export)
+        let lastStatData = { country: [], operator: [], imsi: [] };
+        let lastServingData = [], lastNeighborData = [];
+
+        const countryCoords = { "North Macedonia":[41.6086,21.7453], "United Kingdom":[55.3781,-3.4360], "Germany":[51.1657,10.4515], "France":[46.2276,2.2137], "United States of America":[37.0902,-95.7129], "Cyprus":[35.1264,33.4299], "Hungary":[47.1625,19.5033], "Spain":[40.4637,-3.7492], "Switzerland":[46.8182,8.2275], "Croatia":[45.1,15.2], "Ghana":[7.9465,-1.0232], "Uruguay":[-32.5228,-55.7658], "Venezuela":[6.4238,-66.5897], "Singapore":[1.3521,103.8198], "Yemen":[15.5527,48.5164], "Lesotho":[-29.61,28.2336], "India":[20.5937,78.9629], "Japan":[36.2048,138.2529], "Italy":[41.8719,12.5674], "Brazil":[-14.235,-51.9253], "Russia":[61.524,105.3188], "China":[35.8617,104.1954], "Australia":[-25.2744,133.7751], "Canada":[56.1304,-106.3468] };
+
+        const imsiBackdrop = document.getElementById('imsi-backdrop');
+        const imsiDrawer = document.getElementById('imsi-drawer');
+        const imsiDrawerTitle = document.getElementById('imsi-drawer-title');
+        const imsiDrawerClose = document.getElementById('imsi-drawer-close');
+        const imsiDrawerTableBody = document.querySelector('#imsi-drawer-table tbody');
+        const imsiDrawerEmpty = document.getElementById('imsi-drawer-empty');
+        const imsiDrawerSummary = document.getElementById('imsi-drawer-summary');
+        const imsiDrawerResizer = document.getElementById('imsi-drawer-resizer');
+
+        // ================== Init ==================
+        function init() {
+            loadState();
+            loadFilterState();
+            loadDrawerWidth();
+            buildColumnDropdown();
+            renderHeaders();
+            initMap();
+
+            fetch('/api/config').then(r=>r.json()).then(d=>{ alerts = d.alerts || []; });
+            startSSE();
+
+            let searchDebounce = null;
+            searchInput.addEventListener('input', () => {
+                if (searchDebounce) clearTimeout(searchDebounce);
+                searchDebounce = setTimeout(() => {
+                    searchDebounce = null;
+                    saveFilterState();
+                    if (!isPaused) renderAll();
+                    refreshUniqueImsis();
+                }, 150);
+            });
+
+            themeSelect.addEventListener('change', e=>{ applyTheme(e.target.value); saveState(); });
+            pauseBtn.addEventListener('click', togglePause);
+            csvBtn.addEventListener('click', exportCSV);
+            document.getElementById('backup-btn').addEventListener('click', downloadDb);
+            document.getElementById('unique-csv-btn').addEventListener('click', exportUniqueImsisCSV);
+            document.querySelectorAll('.stat-export-btn').forEach(btn => {
+                btn.addEventListener('click', () => exportStatCSV(btn.dataset.stat));
+            });
+            autoScrollCheckbox.addEventListener('change', () => { if (!isPaused) renderBody(); });
+
+            colBtn.addEventListener('click', e=>{ e.stopPropagation(); colDropdown.classList.toggle('show'); });
+            document.addEventListener('click', ()=>colDropdown.classList.remove('show'));
+            cellFilterClear.addEventListener('click', clearCellFilter);
+            document.getElementById('cells-csv-btn').addEventListener('click', exportCellsCSV);
+            imsiDrawerClose.addEventListener('click', closeImsiDrawer);
+            imsiBackdrop.addEventListener('click', closeImsiDrawer);
+            document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeImsiDrawer(); });
+
+            initDrawerResize();
+
+            document.querySelectorAll('.tab-btn').forEach(btn=>{
+                btn.addEventListener('click', e=>{
+                    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+                    document.querySelectorAll('.view-section').forEach(v=>v.classList.remove('active'));
+                    e.target.classList.add('active');
+                    document.getElementById(e.target.dataset.target).classList.add('active');
+                    if (e.target.dataset.target==='view-map' && map) map.invalidateSize();
+                    if (e.target.dataset.target==='view-data' && autoScrollCheckbox.checked && !isPaused)
+                        tableContainer.scrollTop = tableContainer.scrollHeight;
+                    if (e.target.dataset.target==='view-cells') {
+                        refreshCells();
+                        refreshSuspicious();
+                    }
+                    if (e.target.dataset.target==='view-unique') refreshUniqueImsis();
+                    if (e.target.dataset.target==='view-stats') renderStats();
+                });
+            });
+
+            setInterval(refreshCells, 5000);
+            setInterval(refreshSuspicious, 20000);
+            setInterval(refreshUniqueImsis, 5000);
+
+            refreshUniqueImsis();
+            refreshSuspicious();
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            if (isPaused) {
+                pauseBtn.innerText='Resume UI';
+                pauseBtn.style.color='var(--accent-color)';
+                pauseBtn.style.borderColor='var(--accent-color)';
+            } else {
+                pauseBtn.innerText='Pause UI';
+                pauseBtn.style.color='';
+                pauseBtn.style.borderColor='';
+                if (pendingRender) { renderAll(); pendingRender = false; }
+                refreshUniqueImsis();
+            }
+        }
+
+        function saveState() { localStorage.setItem('theme', themeSelect.value); localStorage.setItem('columns', JSON.stringify(columns)); }
+        function loadState() {
+            const savedTheme = localStorage.getItem('theme') || 'dark'; themeSelect.value=savedTheme; applyTheme(savedTheme);
+            const savedCols = localStorage.getItem('columns');
+            if (savedCols) {
+                try {
+                    const p = JSON.parse(savedCols);
+                    // Only accept if length matches — schema may have changed (e.g. new hits column)
+                    if (p.length === columns.length) columns = p;
+                } catch(e){}
+            }
+        }
+        function saveFilterState() {
+            localStorage.setItem('imsi_search', searchInput.value);
+            localStorage.setItem('imsi_filter', cellFilter ? JSON.stringify(cellFilter) : '');
+        }
+        function loadFilterState() {
+            searchInput.value = localStorage.getItem('imsi_search') || '';
+            const savedFilter = localStorage.getItem('imsi_filter');
+            if (savedFilter) {
+                try {
+                    const parsed = JSON.parse(savedFilter);
+                    if (parsed && parsed.mcc) {
+                        cellFilter = parsed;
+                        cellFilterText.textContent = `${cellFilter.mcc}-${cellFilter.mnc} / LAC ${cellFilter.lac} / Cell ${cellFilter.cell}`;
+                        cellFilterChip.classList.add('active');
+                    }
+                } catch(e){}
+            }
+        }
+        function applyTheme(theme) { document.documentElement.setAttribute('data-theme', theme); }
+
+        // ================== SSE ==================
+        function startSSE() {
+            const sse = new EventSource('/api/stream');
+            sse.onopen = ()=>{ statusDot.className='status-dot green'; statusText.innerText='Connected (SSE)'; };
+            sse.onmessage = e=>{
+                const data = JSON.parse(e.data);
+                if (data.length>0) {
+                    data.forEach(row=>{ lastRowId=Math.max(lastRowId,row.rowid); allData.push(row); });
+                    if (allData.length>MAX_CACHE) allData=allData.slice(-MAX_CACHE);
+                    if (!isPaused) {
+                        renderBody();
+                        updateUniqueCount();
+                        if (document.getElementById('view-map').classList.contains('active')) updateMap();
+                        if (document.getElementById('view-stats').classList.contains('active')) renderStats();
+                        checkAlerts(data);
+                    } else pendingRender = true;
+                    statusText.innerText=`Connected (${data.length} new)`;
+                }
+            };
+            sse.onerror = ()=>{ statusDot.className='status-dot red'; statusText.innerText='Disconnected (Retrying...)'; };
+        }
+
+        // ================== Server-backed unique IMSIs ==================
+        function refreshUniqueImsis() {
+            if (isPaused) return;
+            const seq = ++uniqueRefreshSeq;
+
+            const params = new URLSearchParams();
+            const s = searchInput.value.trim();
+            if (s) params.set('search', s);
+            if (cellFilter) {
+                params.set('mcc', cellFilter.mcc);
+                params.set('mnc', cellFilter.mnc);
+                params.set('lac', cellFilter.lac);
+                params.set('cell', cellFilter.cell);
+            }
+
+            fetch('/api/unique_imsis?' + params.toString())
+                .then(r => r.json())
+                .then(data => {
+                    if (seq !== uniqueRefreshSeq) return;
+                    uniqueImsisData = data.imsis || [];
+                    uniqueTotalAll = data.total_unique_all || 0;
+
+                    imsiHitsMap.clear();
+                    uniqueImsisData.forEach(r => { if (r.imsi) imsiHitsMap.set(r.imsi, r.hits); });
+
+                    updateUniqueCount();
+                    renderUniqueTable();
+                    if (!isPaused) {
+                        renderBody();                 // refresh Hits column in Live Data
+                        if (document.getElementById('view-stats').classList.contains('active')) renderStats();
+                    }
+                })
+                .catch(() => {});
+        }
+
+        function updateUniqueCount() {
+            if (uniqueTotalAll > 0) {
+                uniqueCountSpan.innerText = uniqueTotalAll;
+            } else {
+                // Fallback during initial load
+                const s = new Set();
+                allData.forEach(r => { if (r.imsi) s.add(r.imsi); });
+                uniqueCountSpan.innerText = s.size;
+            }
+        }
+
+        // ================== CSV / backup ==================
+        function exportCSV() {
+            if (allData.length === 0) return alert("No data to export");
+            let csv = "data:text/csv;charset=utf-8," + columns.map(c=>`"${c.label}"`).join(",") + "\r\n";
+            allData.forEach(row => {
+                csv += columns.map(c => {
+                    let v;
+                    if (c.key === 'hits') v = (imsiHitsMap.get(row.imsi) ?? 1);
+                    else v = row[c.key];
+                    return `"${v == null ? '' : v}"`;
+                }).join(",") + "\r\n";
+            });
+            triggerDownload(csv, `imsi_capture_${new Date().toISOString().replace(/[:.]/g,'-')}.csv`);
+        }
+
+        function exportCellsCSV() {
+            const lines = ["# Serving Cells","MCC,MNC,LAC,Cell ID,ARFCN,Freq MHz,BSIC,Sig Last,First Seen,Last Seen,Hits"];
+            lastServingData.forEach(r=>{
+                lines.push([r.mcc,r.mnc,r.lac,r.cell,r.arfcn??'',r.frequency_mhz?r.frequency_mhz.toFixed(2):'',bsicStr(r.bsic_ncc,r.bsic_bcc),r.sig_last??'',r.first_seen,r.last_seen,r.hits].map(v=>`"${v}"`).join(","));
+            });
+            lines.push("","# Neighbor Cells","ARFCN,Freq MHz,BSIC,Source,First Seen,Last Seen,Hits");
+            lastNeighborData.forEach(r=>{
+                lines.push([r.arfcn,r.frequency_mhz?r.frequency_mhz.toFixed(2):'',bsicStr(r.ncc,r.bcc),r.source,r.first_seen,r.last_seen,r.hits].map(v=>`"${v}"`).join(","));
+            });
+            triggerDownload("data:text/csv;charset=utf-8,"+lines.join("\r\n")+"\r\n",
+                `cells_${new Date().toISOString().replace(/[:.]/g,'-')}.csv`);
+        }
+
+        function exportUniqueImsisCSV() {
+            if (uniqueImsisData.length === 0) return alert("No unique IMSIs to export");
+            const lines = ['imsi,country,brand,operator,first_seen,last_seen,total_hits'];
+            uniqueImsisData.forEach(r => {
+                lines.push([
+                    r.imsi,
+                    r.imsicountry || '',
+                    r.imsibrand || '',
+                    r.imsioperator || '',
+                    r.first_seen || '',
+                    r.last_seen || '',
+                    r.hits,
+                ].map(v => `"${v}"`).join(','));
+            });
+            triggerDownload("data:text/csv;charset=utf-8," + lines.join('\r\n') + '\r\n',
+                `unique_imsis_${new Date().toISOString().replace(/[:.]/g, '-')}.csv`);
+        }
+
+        function exportStatCSV(kind) {
+            const data = lastStatData[kind] || [];
+            if (data.length === 0) return alert("No data to export");
+            const headers = {
+                country: 'country,unique_imsis',
+                operator: 'operator,unique_imsis',
+                imsi: 'imsi,detections'
+            };
+            const lines = [headers[kind] || 'name,count'];
+            data.forEach(([name, count]) => {
+                lines.push([name, count].map(v => `"${v}"`).join(','));
+            });
+            triggerDownload("data:text/csv;charset=utf-8," + lines.join('\r\n') + '\r\n',
+                `${kind}_${new Date().toISOString().replace(/[:.]/g, '-')}.csv`);
+        }
+
+        function downloadDb() {
+            const a = document.createElement('a');
+            a.href = '/api/backup';
+            a.download = 'imsi-catcher-backup.sqlite';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        function triggerDownload(content, filename) {
+            const a = document.createElement("a");
+            a.href = encodeURI(content); a.download = filename;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        }
+
+        // ================== Alerts ==================
+        let audioCtx = null;
+        function playBeep() {
+            if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.type='square'; o.frequency.setValueAtTime(800,audioCtx.currentTime);
+            g.gain.setValueAtTime(0.1,audioCtx.currentTime);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(); o.stop(audioCtx.currentTime+0.15);
+        }
+        function checkAlerts(rows) {
+            let matched=false;
+            rows.forEach(row=>{
+                const s=[row.imsi,row.imsioperator,row.imsicountry,row.imsibrand].join(' ').toLowerCase();
+                alerts.forEach(t=>{ if(t && s.includes(t.toLowerCase())) matched=true; });
+            });
+            if (matched) playBeep();
+        }
+
+        // ================== Map ==================
+        function initMap() {
+            if (typeof L==='undefined') return;
+            map = L.map('map').setView([20,0],2);
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution:'&copy; OpenStreetMap', maxZoom:19
+            }).addTo(map);
+        }
+        function updateMap() {
+            if (!map) return;
+            mapMarkers.clearLayers();
+            const counts={};
+            allData.forEach(row=>{ const c=row.imsicountry; if(c && c!=='Unknown' && countryCoords[c]) counts[c]=(counts[c]||0)+1; });
+            Object.keys(counts).forEach(c=>{
+                L.circleMarker(countryCoords[c],{radius:Math.min(5+Math.log2(counts[c])*2,20),
+                    fillColor:"#bb86fc",color:"#fff",weight:1,opacity:1,fillOpacity:.8})
+                    .bindPopup(`<b>${c}</b><br>${counts[c]} hits`).addTo(mapMarkers);
+            });
+            if (!map.hasLayer(mapMarkers)) map.addLayer(mapMarkers);
+        }
+
+        // ================== Virtual scroll helpers ==================
+        function visibleColCount() { return columns.filter(c => c.visible).length; }
+        function visibleUniqueColCount() { return uniqueColumns.length + 1; }  // +1 for Seq
+
+        function resetDataObserver() {
+            if (dataSentinelObserver) { dataSentinelObserver.disconnect(); dataSentinelObserver = null; }
+        }
+        function resetUniqueObserver() {
+            if (uniqueSentinelObserver) { uniqueSentinelObserver.disconnect(); uniqueSentinelObserver = null; }
+        }
+
+        function appendDataRows(start, count) {
+            const frag = document.createDocumentFragment();
+            const end = Math.min(start + count, dataPagination.rows.length);
+            for (let i = start; i < end; i++) frag.appendChild(createDataRow(dataPagination.rows[i]));
+            tbody.appendChild(frag);
+        }
+
+        function ensureDataSentinel() {
+            const sentinel = document.createElement('tr');
+            sentinel.className = 'sentinel-row';
+            const td = document.createElement('td');
+            td.colSpan = visibleColCount();
+            td.textContent = `Showing ${dataPagination.rendered} of ${dataPagination.rows.length} — scroll for more`;
+            sentinel.appendChild(td);
+            tbody.appendChild(sentinel);
+
+            dataSentinelObserver = new IntersectionObserver(entries => {
+                if (!entries[0].isIntersecting) return;
+                const s = tbody.querySelector('.sentinel-row');
+                if (!s) return;
+                const start = dataPagination.rendered;
+                if (start >= dataPagination.rows.length) {
+                    s.remove();
+                    if (dataSentinelObserver) dataSentinelObserver.disconnect();
+                    return;
+                }
+                const end = Math.min(start + PAGE_SIZE, dataPagination.rows.length);
+                const frag = document.createDocumentFragment();
+                for (let i = start; i < end; i++) frag.appendChild(createDataRow(dataPagination.rows[i]));
+                tbody.insertBefore(frag, s);
+                dataPagination.rendered = end;
+                if (end >= dataPagination.rows.length) {
+                    s.remove();
+                    if (dataSentinelObserver) dataSentinelObserver.disconnect();
+                } else {
+                    s.querySelector('td').textContent =
+                        `Showing ${dataPagination.rendered} of ${dataPagination.rows.length} — scroll for more`;
+                }
+            }, { root: tableContainer, rootMargin: '200px' });
+            dataSentinelObserver.observe(sentinel);
+        }
+
+        function appendUniqueRows(start, count) {
+            const frag = document.createDocumentFragment();
+            const end = Math.min(start + count, uniquePagination.rows.length);
+            for (let i = start; i < end; i++) frag.appendChild(createUniqueRow(uniquePagination.rows[i], i));
+            uniqueTbody.appendChild(frag);
+        }
+
+        function ensureUniqueSentinel() {
+            const sentinel = document.createElement('tr');
+            sentinel.className = 'sentinel-row';
+            const td = document.createElement('td');
+            td.colSpan = visibleUniqueColCount();
+            td.textContent = `Showing ${uniquePagination.rendered} of ${uniquePagination.rows.length} — scroll for more`;
+            sentinel.appendChild(td);
+            uniqueTbody.appendChild(sentinel);
+
+            uniqueSentinelObserver = new IntersectionObserver(entries => {
+                if (!entries[0].isIntersecting) return;
+                const s = uniqueTbody.querySelector('.sentinel-row');
+                if (!s) return;
+                const start = uniquePagination.rendered;
+                if (start >= uniquePagination.rows.length) {
+                    s.remove();
+                    if (uniqueSentinelObserver) uniqueSentinelObserver.disconnect();
+                    return;
+                }
+                const end = Math.min(start + PAGE_SIZE, uniquePagination.rows.length);
+                const frag = document.createDocumentFragment();
+                for (let i = start; i < end; i++) frag.appendChild(createUniqueRow(uniquePagination.rows[i], i));
+                uniqueTbody.insertBefore(frag, s);
+                uniquePagination.rendered = end;
+                if (end >= uniquePagination.rows.length) {
+                    s.remove();
+                    if (uniqueSentinelObserver) uniqueSentinelObserver.disconnect();
+                } else {
+                    s.querySelector('td').textContent =
+                        `Showing ${uniquePagination.rendered} of ${uniquePagination.rows.length} — scroll for more`;
+                }
+            }, { root: uniqueTableContainer, rootMargin: '200px' });
+            uniqueSentinelObserver.observe(sentinel);
+        }
+
+        // ================== Rendering ==================
+        function renderAll() {
+            if (isPaused) return;
+            renderBody();
+            renderStats();
+            updateUniqueCount();
+        }
+
+        // Live Data filtering (client-side over allData)
+        function getFilteredData() {
+            const q = searchInput.value.toLowerCase();
+            let result = allData;
+            if (cellFilter) {
+                result = result.filter(r =>
+                    String(r.mcc)===String(cellFilter.mcc) &&
+                    String(r.mnc)===String(cellFilter.mnc) &&
+                    String(r.lac)===String(cellFilter.lac) &&
+                    String(r.cell)===String(cellFilter.cell));
+            }
+            if (!q) return result;
+            return result.filter(r =>
+                [r.imsi,r.tmsi1,r.tmsi2,r.imsicountry,r.imsibrand,r.imsioperator,
+                 r.mcc,r.mnc,r.lac,r.cell,r.stamp].join(' ').toLowerCase().includes(q));
+        }
+
+        // Live Data sorting — 'hits' column resolves via imsiHitsMap
+        function getSortedData(data) {
+            if (!sortState.column) return data;
+            return [...data].sort((a,b)=>{
+                let va, vb;
+                if (sortState.column === 'hits') {
+                    va = imsiHitsMap.get(a.imsi); if (va == null) va = 1;
+                    vb = imsiHitsMap.get(b.imsi); if (vb == null) vb = 1;
+                } else {
+                    va = a[sortState.column] || '';
+                    vb = b[sortState.column] || '';
+                }
+                const numeric = ['rowid','mcc','mnc','lac','cell','antenna_nr','signal_dbm','timeslot','sub_slot','hits'];
+                if (numeric.includes(sortState.column)) {
+                    const na = Number(va) || 0, nb = Number(vb) || 0;
+                    return sortState.asc ? na - nb : nb - na;
+                }
+                const sa = String(va).toLowerCase(), sb = String(vb).toLowerCase();
+                return sortState.asc ? sa.localeCompare(sb) : sb.localeCompare(sa);
+            });
+        }
+
+        function createCell(col, row) {
+            const td = document.createElement('td');
+            let val;
+            if (col.key === 'hits') {
+                val = imsiHitsMap.get(row.imsi);
+                if (val == null) val = 1;
+            } else {
+                val = row[col.key];
+            }
+            if (val == null || val === '') val = '-';
+
+            if (col.key === 'stamp' && val !== '-') {
+                val = formatTimestamp(val);
+            }
+            td.textContent = val; td.title = val;
+            if (['imsi','imsicountry','imsibrand','imsioperator'].includes(col.key)) td.style.fontWeight='bold';
+
+            if (col.key === 'imsi') {
+                if (suspiciousImsis.has(row.imsi)) {
+                    const badge = document.createElement('span');
+                    badge.className = 'suspicious-badge';
+                    badge.textContent = '⚠️';
+                    badge.title = 'Single-appearance foreign IMSI — possible IMSI catcher';
+                    td.appendChild(badge);
+                }
+                td.classList.add('clickable');
+                td.title = (row.imsi || '') + ' — click for cell history';
+                td.addEventListener('click', () => openImsiDrawer(row.imsi));
+            } else if (col.searchable && val !== '-') {
+                td.classList.add('clickable');
+                td.addEventListener('click', () => { searchInput.value = val; saveFilterState(); renderAll(); refreshUniqueImsis(); });
+            }
+            return td;
+        }
+
+        function createDataRow(row) {
+            const tr = document.createElement('tr');
+            const s = [row.imsi,row.imsioperator,row.imsicountry,row.imsibrand].join(' ').toLowerCase();
+            if (alerts.some(t => t && s.includes(t.toLowerCase()))) tr.classList.add('alert-row');
+            columns.forEach(c => { if (c.visible) tr.appendChild(createCell(c, row)); });
+            return tr;
+        }
+
+        function createUniqueRow(row, index) {
+            const tr = document.createElement('tr');
+            const seq = document.createElement('td');
+            seq.textContent = index + 1;
+            seq.style.fontWeight = 'bold';
+            seq.style.color = 'var(--accent-color)';
+            tr.appendChild(seq);
+
+            uniqueColumns.forEach(col => {
+                const td = document.createElement('td');
+                let val = row[col.key];
+                if (val == null || val === '') val = '-';
+                if (col.key === 'first_seen' || col.key === 'last_seen') val = formatTimestamp(val);
+                td.textContent = val;
+                if (['imsi','imsicountry','imsibrand','imsioperator'].includes(col.key)) {
+                    td.style.fontWeight = 'bold';
+                }
+                if (col.key === 'imsi') {
+                    if (suspiciousImsis.has(row.imsi)) {
+                        const badge = document.createElement('span');
+                        badge.className = 'suspicious-badge';
+                        badge.textContent = '⚠️';
+                        badge.title = 'Single-appearance foreign IMSI — possible IMSI catcher';
+                        td.appendChild(badge);
+                    }
+                    td.classList.add('clickable');
+                    td.title = (row.imsi || '') + ' — click for cell history';
+                    td.addEventListener('click', () => openImsiDrawer(row.imsi));
+                }
+                tr.appendChild(td);
+            });
+            return tr;
+        }
+
+        function renderBody() {
+            dataPagination.rows = getSortedData(getFilteredData());
+            tbody.innerHTML = '';
+            resetDataObserver();
+            dataPagination.rendered = 0;
+
+            if (dataPagination.rows.length === 0) {
+                emptyState.style.display = 'block';
+                return;
+            }
+            emptyState.style.display = 'none';
+
+            const autoScroll = autoScrollCheckbox.checked;
+            const paginate = !autoScroll && dataPagination.rows.length > VIRTUAL_THRESHOLD;
+            const initialCount = paginate
+                ? Math.min(PAGE_SIZE, dataPagination.rows.length)
+                : dataPagination.rows.length;
+
+            appendDataRows(0, initialCount);
+            dataPagination.rendered = initialCount;
+
+            if (paginate) ensureDataSentinel();
+
+            if (document.getElementById('view-data').classList.contains('active') && autoScroll) {
+                tableContainer.scrollTop = tableContainer.scrollHeight;
+            }
+        }
+
+        function renderUniqueTable() {
+            let rows = uniqueImsisData;
+            if (uniqueSortState.column) {
+                rows = [...rows].sort((a, b) => {
+                    const key = uniqueSortState.column;
+                    let va = a[key], vb = b[key];
+                    if (key === 'hits') {
+                        va = Number(va) || 0; vb = Number(vb) || 0;
+                        return uniqueSortState.asc ? va - vb : vb - va;
+                    }
+                    const sa = String(va == null ? '' : va).toLowerCase();
+                    const sb = String(vb == null ? '' : vb).toLowerCase();
+                    return uniqueSortState.asc ? sa.localeCompare(sb) : sb.localeCompare(sa);
+                });
+            }
+
+            uniquePagination.rows = rows;
+            uniqueTbody.innerHTML = '';
+            resetUniqueObserver();
+            uniquePagination.rendered = 0;
+
+            if (rows.length === 0) {
+                uniqueEmptyState.style.display = 'block';
+                return;
+            }
+            uniqueEmptyState.style.display = 'none';
+
+            const paginate = rows.length > VIRTUAL_THRESHOLD;
+            const initialCount = paginate
+                ? Math.min(PAGE_SIZE, rows.length)
+                : rows.length;
+
+            appendUniqueRows(0, initialCount);
+            uniquePagination.rendered = initialCount;
+
+            if (paginate) ensureUniqueSentinel();
+        }
+
+        // ================== Statistics ==================
+        function renderStats() {
+            // All three stats derive from the same server-backed unique set
+            // so they stay consistent regardless of Live Data cache size.
+            const countries = {}, operators = {};
+            uniqueImsisData.forEach(r => {
+                const c = r.imsicountry || 'Unknown';
+                const o = r.imsioperator || 'Unknown';
+                countries[c] = (countries[c] || 0) + 1;
+                operators[o] = (operators[o] || 0) + 1;
+            });
+            const desc = (a, b) => b[1] - a[1];
+            lastStatData.country  = Object.entries(countries).sort(desc);
+            lastStatData.operator = Object.entries(operators).sort(desc);
+            lastStatData.imsi     = uniqueImsisData.map(r => [r.imsi, r.hits]).sort(desc);
+
+            renderStatList('stats-country',  lastStatData.country,  false);
+            renderStatList('stats-operator', lastStatData.operator, false);
+            renderStatList('stats-imsi',     lastStatData.imsi,     true);
+        }
+
+        function renderStatList(id, data, clickable) {
+            const ul = document.getElementById(id); ul.innerHTML = '';
+            if (!data || data.length === 0) { ul.innerHTML = '<li class="empty-state">No data matches filters</li>'; return; }
+            const max = data[0][1] || 1;
+            data.forEach(([name, count]) => {
+                const li = document.createElement('li');
+                li.innerHTML =
+                    `<div class="stat-item">
+                       <div class="stat-info">
+                         <span class="stat-name${clickable ? ' clickable' : ''}" title="${name}">${name}</span>
+                         <span class="stat-count">${count}</span>
+                       </div>
+                       <div class="stat-bar-container">
+                         <div class="stat-bar" style="width:${(count/max)*100}%"></div>
+                       </div>
+                     </div>`;
+                if (clickable) {
+                    const span = li.querySelector('.stat-name');
+                    span.addEventListener('click', () => openImsiDrawer(name));
+                }
+                ul.appendChild(li);
+            });
+        }
+
+        // ================== Headers ==================
+        function buildColumnDropdown() {
+            colDropdown.innerHTML='';
+            columns.forEach((col,index)=>{
+                if (col.key==='rowid') return;
+                const label=document.createElement('label'), cb=document.createElement('input');
+                cb.type='checkbox'; cb.checked=col.visible;
+                cb.addEventListener('change',e=>{ columns[index].visible=e.target.checked; renderHeaders(); renderBody(); saveState(); });
+                label.appendChild(cb); label.appendChild(document.createTextNode(col.label));
+                colDropdown.appendChild(label);
+            });
+        }
+
+        function renderHeaders() {
+            // Live Data headers
+            headerRow.innerHTML='';
+            columns.forEach((col,index)=>{
+                if (!col.visible) return;
+                const th=document.createElement('th');
+                th.dataset.index=index;
+                th.style.width=col.width+'px';
+                // NOTE: no `th.style.position='relative'` — CSS `position:sticky` must survive.
+                th.draggable=true;
+                let arrow='&#9650;&#9660;';
+                if (sortState.column===col.key) { th.classList.add('sorted'); arrow=sortState.asc?'&#9650;':'&#9660;'; }
+                th.innerHTML=`${col.label} <span class="sort-arrow">${arrow}</span>`;
+                th.addEventListener('click',()=>handleSort(col.key));
+                th.addEventListener('dragstart',handleDragStart);
+                th.addEventListener('dragover',handleDragOver);
+                th.addEventListener('drop',handleDrop);
+                th.addEventListener('dragend',handleDragEnd);
+                const rz=document.createElement('div'); rz.classList.add('resizer');
+                rz.addEventListener('mousedown',e=>initResize(e,index,th,rz));
+                th.appendChild(rz);
+                headerRow.appendChild(th);
+            });
+
+            // Unique IMSIs headers
+            uniqueHeaderRow.innerHTML='';
+            const seqTh=document.createElement('th');
+            seqTh.textContent='Seq';
+            seqTh.style.width='60px';
+            uniqueHeaderRow.appendChild(seqTh);
+            uniqueColumns.forEach(col => {
+                const th = document.createElement('th');
+                th.style.width = col.width + 'px';
+                let arrow='&#9650;&#9660;';
+                const isSorted = (uniqueSortState.column === col.key);
+                if (col.sortable) {
+                    th.classList.add('sortable');
+                    if (isSorted) {
+                        th.classList.add('sorted');
+                        arrow = uniqueSortState.asc ? '&#9650;' : '&#9660;';
+                    }
+                }
+                th.innerHTML = `${col.label} <span class="sort-arrow">${arrow}</span>`;
+                if (col.sortable) {
+                    th.addEventListener('click', () => {
+                        if (uniqueSortState.column === col.key) uniqueSortState.asc = !uniqueSortState.asc;
+                        else { uniqueSortState.column = col.key; uniqueSortState.asc = true; }
+                        renderHeaders();
+                        renderUniqueTable();
+                    });
+                }
+                uniqueHeaderRow.appendChild(th);
+            });
+        }
+
+        function handleSort(key) {
+            if (sortState.column===key) sortState.asc=!sortState.asc;
+            else { sortState.column=key; sortState.asc=true; }
+            renderHeaders(); renderBody();
+        }
+
+        let draggedColIndex=null;
+        function handleDragStart(e){ draggedColIndex=parseInt(this.dataset.index); this.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; }
+        function handleDragOver(e){ e.preventDefault(); e.dataTransfer.dropEffect='move'; this.classList.add('drop-target'); }
+        function handleDrop(e){
+            e.preventDefault(); this.classList.remove('drop-target');
+            const target=parseInt(this.dataset.index);
+            if (draggedColIndex===null || draggedColIndex===target) return;
+            columns.splice(target,0,columns.splice(draggedColIndex,1)[0]);
+            renderHeaders(); renderBody(); saveState();
+        }
+        function handleDragEnd(){ this.classList.remove('dragging'); document.querySelectorAll('th').forEach(t=>t.classList.remove('drop-target')); }
+
+        let resizingColIndex=null, startX=0, startWidth=0;
+        function initResize(e,index,th,rz){
+            e.preventDefault(); e.stopPropagation();
+            resizingColIndex=index; startX=e.clientX;
+            startWidth=parseInt(document.defaultView.getComputedStyle(th).width,10);
+            rz.classList.add('resizing');
+            document.documentElement.addEventListener('mousemove',doResize);
+            document.documentElement.addEventListener('mouseup',stopResize);
+        }
+        function doResize(e){
+            if (resizingColIndex===null) return;
+            const w=startWidth+(e.clientX-startX);
+            if (w>30) {
+                columns[resizingColIndex].width=w;
+                const ths=headerRow.querySelectorAll('th'); let vi=0;
+                for (let i=0;i<columns.length;i++) {
+                    if (columns[i].visible) {
+                        if (i===resizingColIndex) { ths[vi].style.width=w+'px'; break; }
+                        vi++;
+                    }
+                }
+            }
+        }
+        function stopResize(){
+            resizingColIndex=null;
+            document.querySelectorAll('.resizer').forEach(r=>r.classList.remove('resizing'));
+            document.documentElement.removeEventListener('mousemove',doResize);
+            document.documentElement.removeEventListener('mouseup',stopResize);
+            saveState();
+        }
+
+        // ================== Formatting helpers ==================
+        function formatTimestamp(val) {
+            if (!val || val === '-') return '-';
+            try {
+                const d = new Date(val);
+                if (isNaN(d.getTime())) return val;
+                const pad = n => n.toString().padStart(2, '0');
+                return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} `
+                     + `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+            } catch (e) { return val; }
+        }
+        function fmtTs(iso) { return formatTimestamp(iso); }
+        function fmtTsCompact(iso, refIso) {
+            try {
+                const d = new Date(iso), pad = n => n.toString().padStart(2, '0');
+                const timeOnly = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+                if (refIso) {
+                    const ref = new Date(refIso);
+                    if (d.toDateString() === ref.toDateString()) return timeOnly;
+                }
+                return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${timeOnly}`;
+            } catch(e) { return iso || '-'; }
+        }
+        function formatSpan(ms) {
+            if (!ms || ms < 0) return '-';
+            const totalSec = Math.floor(ms / 1000);
+            if (totalSec < 60) return `${totalSec}s`;
+            const mins = Math.floor(totalSec / 60);
+            if (mins < 60) return `${mins}m`;
+            const hours = Math.floor(mins / 60);
+            if (hours < 24) return `${hours}h ${mins%60}m`;
+            const days = Math.floor(hours / 24);
+            return `${days}d ${hours%24}h`;
+        }
+        function bsicStr(ncc,bcc){ return (ncc==null||bcc==null)?'-':`${ncc}.${bcc}`; }
+        function arfcnFreqStr(a,f){ if(a==null) return '-'; if(f==null) return String(a); return `${a} (${f.toFixed(1)})`; }
+
+        function sparkline(vals,w,h){
+            w=w||90; h=h||18;
+            if (!vals || vals.length<2) {
+                const last = (vals && vals.length) ? `${vals[0]} dBm` : '-';
+                return `<span title="${last}" style="color:var(--text-secondary);">${last}</span>`;
+            }
+            const min=Math.min(...vals), max=Math.max(...vals);
+            const range=(max-min)||1;
+            const pts=vals.map((v,i)=>{
+                const x=(i/(vals.length-1))*w;
+                const y=h-((v-min)/range)*h;
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(' ');
+            const last=vals[vals.length-1];
+            return `<span title="${last} dBm (min ${min}, max ${max})">
+                <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="sparkline" preserveAspectRatio="none">
+                  <polyline points="${pts}" fill="none" stroke="var(--accent-color)" stroke-width="1.5" stroke-linejoin="round"/>
+                </svg></span>`;
+        }
+
+        // ================== Cells tab ==================
+        function refreshCells() {
+            fetch('/api/cells').then(r=>r.json()).then(data=>{
+                lastServingData=data.serving||[];
+                lastNeighborData=data.neighbors||[];
+                renderServingTable(lastServingData);
+                renderNeighborTable(lastNeighborData);
+            }).catch(()=>{});
+        }
+
+        function renderServingTable(rows) {
+            const body=document.querySelector('#serving-table tbody');
+            body.innerHTML='';
+            const empty=document.getElementById('serving-empty');
+            if (rows.length===0) { empty.style.display='block'; return; }
+            empty.style.display='none';
+            rows.forEach(row=>{
+                const tr=document.createElement('tr');
+                const add=(txt)=>{ const td=document.createElement('td'); td.textContent=txt; tr.appendChild(td); return td; };
+                add(row.mcc); add(row.mnc); add(row.lac); add(row.cell);
+                add(arfcnFreqStr(row.arfcn,row.frequency_mhz));
+                add(bsicStr(row.bsic_ncc,row.bsic_bcc));
+                const sigTd=document.createElement('td'); sigTd.innerHTML=sparkline(row.sig_history||[]);
+                tr.appendChild(sigTd);
+                add(fmtTs(row.first_seen)); add(fmtTs(row.last_seen)); add(row.hits);
+                const act=document.createElement('td');
+                const fb=document.createElement('button');
+                fb.textContent='🔍'; fb.title='Filter Live Data to this cell'; fb.className='action-btn';
+                fb.addEventListener('click',ev=>{ ev.stopPropagation(); applyCellFilter(row); });
+                act.appendChild(fb); tr.appendChild(act);
+                body.appendChild(tr);
+            });
+        }
+
+        function renderNeighborTable(rows) {
+            const body=document.querySelector('#neighbors-table tbody');
+            body.innerHTML='';
+            const empty=document.getElementById('neighbors-empty');
+            if (rows.length===0) { empty.style.display='block'; return; }
+            empty.style.display='none';
+            rows.forEach(row=>{
+                const tr=document.createElement('tr');
+                [arfcnFreqStr(row.arfcn,row.frequency_mhz),bsicStr(row.ncc,row.bcc),
+                 row.source,fmtTs(row.first_seen),fmtTs(row.last_seen),row.hits]
+                    .forEach(v=>{ const td=document.createElement('td'); td.textContent=v; tr.appendChild(td); });
+                body.appendChild(tr);
+            });
+        }
+
+        // ================== Suspicious detection ==================
+        function refreshSuspicious() {
+            fetch('/api/suspicious').then(r => r.json()).then(data => {
+                suspiciousRecords = data.suspicious || [];
+                suspiciousImsis.clear();
+                suspiciousRecords.forEach(s => { if (s.imsi) suspiciousImsis.add(s.imsi); });
+                renderSuspiciousTable();
+                if (document.getElementById('view-data').classList.contains('active') && !isPaused) renderBody();
+                if (document.getElementById('view-unique').classList.contains('active') && !isPaused) renderUniqueTable();
+            }).catch(() => {});
+        }
+
+        function renderSuspiciousTable() {
+            const body = document.querySelector('#suspicious-table tbody');
+            const empty = document.getElementById('suspicious-empty');
+            body.innerHTML = '';
+            if (suspiciousRecords.length === 0) { empty.style.display = 'block'; return; }
+            empty.style.display = 'none';
+            suspiciousRecords.forEach(s => {
+                const tr = document.createElement('tr');
+                const imsiTd = document.createElement('td');
+                imsiTd.textContent = s.imsi;
+                imsiTd.style.fontWeight = 'bold';
+                imsiTd.classList.add('clickable');
+                imsiTd.title = 'Open IMSI drawer';
+                imsiTd.addEventListener('click', () => openImsiDrawer(s.imsi));
+                const badge = document.createElement('span');
+                badge.className = 'suspicious-badge';
+                badge.textContent = '⚠️';
+                badge.title = 'Single-appearance foreign IMSI';
+                imsiTd.appendChild(badge);
+                tr.appendChild(imsiTd);
+
+                const countryTd = document.createElement('td');
+                countryTd.textContent = s.imsicountry || '-';
+                tr.appendChild(countryTd);
+
+                const cellTd = document.createElement('td');
+                cellTd.textContent = `${s.mcc}-${s.mnc} / LAC ${s.lac} / Cell ${s.cell}`;
+                cellTd.classList.add('clickable');
+                cellTd.title = 'Filter Live Data to this cell';
+                cellTd.addEventListener('click', () => applyCellFilter({mcc:s.mcc,mnc:s.mnc,lac:s.lac,cell:s.cell}));
+                tr.appendChild(cellTd);
+
+                const opTd = document.createElement('td');
+                opTd.textContent = s.imsioperator || '-';
+                tr.appendChild(opTd);
+
+                const tsTd = document.createElement('td');
+                tsTd.textContent = fmtTs(s.stamp);
+                tr.appendChild(tsTd);
+
+                body.appendChild(tr);
+            });
+        }
+
+        function switchToTab(id) {
+            document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+            document.querySelectorAll('.view-section').forEach(v=>v.classList.remove('active'));
+            const b=document.querySelector(`.tab-btn[data-target="${id}"]`);
+            if (b) b.classList.add('active');
+            const el=document.getElementById(id); if(el) el.classList.add('active');
+            if (id==='view-map' && map) map.invalidateSize();
+        }
+
+        // ================== Cell → IMSI filter ==================
+        function applyCellFilter(row) {
+            cellFilter={mcc:row.mcc,mnc:row.mnc,lac:String(row.lac),cell:String(row.cell)};
+            cellFilterText.textContent=`${row.mcc}-${row.mnc} / LAC ${row.lac} / Cell ${row.cell}`;
+            cellFilterChip.classList.add('active');
+            saveFilterState();
+            renderBody();
+            refreshUniqueImsis();
+            switchToTab('view-data');
+        }
+        function clearCellFilter() {
+            cellFilter=null;
+            cellFilterChip.classList.remove('active');
+            localStorage.removeItem('imsi_filter');
+            renderBody();
+            refreshUniqueImsis();
+        }
+
+        // ================== IMSI drawer ==================
+        function openImsiDrawer(imsi) {
+            if (!imsi) return;
+            imsiDrawerTitle.textContent = `IMSI ${imsi} — cells`;
+            imsiDrawerTableBody.innerHTML = '';
+            imsiDrawerSummary.innerHTML = '';
+            imsiDrawerEmpty.style.display = 'none';
+            imsiBackdrop.classList.add('show');
+            imsiDrawer.classList.add('show');
+            fetch(`/api/trace/${encodeURIComponent(imsi)}`)
+                .then(r=>r.json())
+                .then(data=>{
+                    const trace = data.trace || [];
+                    if (trace.length === 0) {
+                        imsiDrawerEmpty.style.display='block';
+                        imsiDrawerSummary.innerHTML = '<span class="s-label">No detections.</span>';
+                        return;
+                    }
+                    let totalDetections = 0, firstStamp = null, lastStamp = null;
+                    trace.forEach(e => {
+                        totalDetections += e.count;
+                        if (!firstStamp || e.first_stamp < firstStamp) firstStamp = e.first_stamp;
+                        if (!lastStamp || e.last_stamp > lastStamp) lastStamp = e.last_stamp;
+                    });
+                    const spanMs = firstStamp && lastStamp
+                        ? (new Date(lastStamp) - new Date(firstStamp))
+                        : 0;
+                    imsiDrawerSummary.innerHTML = `
+                        <span><span class="s-label">Total detections:</span> <b>${totalDetections}</b></span>
+                        <span><span class="s-label">Cells:</span> <b>${trace.length}</b></span>
+                        <span><span class="s-label">First:</span> <b>${fmtTsCompact(firstStamp, firstStamp)}</b></span>
+                        <span><span class="s-label">Last:</span> <b>${fmtTsCompact(lastStamp, firstStamp)}</b></span>
+                        <span><span class="s-label">Span:</span> <b>${formatSpan(spanMs)}</b></span>
+                    `;
+                    trace.forEach(e => {
+                        const tr=document.createElement('tr');
+                        const cellTd=document.createElement('td');
+                        cellTd.textContent=`${e.mcc}-${e.mnc} / ${e.lac} / ${e.cell}`;
+                        cellTd.classList.add('clickable');
+                        cellTd.title='Filter Live Data to this cell';
+                        cellTd.addEventListener('click',()=>{
+                            closeImsiDrawer();
+                            applyCellFilter({mcc:e.mcc,mnc:e.mnc,lac:e.lac,cell:e.cell});
+                        });
+                        tr.appendChild(cellTd);
+                        const arfcnTd=document.createElement('td');
+                        arfcnTd.textContent = arfcnFreqStr(e.arfcn ?? null, e.frequency_mhz ?? null);
+                        tr.appendChild(arfcnTd);
+                        const bsicTd=document.createElement('td');
+                        bsicTd.textContent = bsicStr(e.bsic_ncc ?? null, e.bsic_bcc ?? null);
+                        tr.appendChild(bsicTd);
+                        const fs=document.createElement('td'); fs.textContent=fmtTs(e.first_stamp); tr.appendChild(fs);
+                        const ls=document.createElement('td'); ls.textContent=fmtTs(e.last_stamp); tr.appendChild(ls);
+                        const hits=document.createElement('td'); hits.textContent=e.count; tr.appendChild(hits);
+                        imsiDrawerTableBody.appendChild(tr);
+                    });
+                })
+                .catch(()=>{ imsiDrawerEmpty.style.display='block'; });
+        }
+
+        function closeImsiDrawer() {
+            imsiBackdrop.classList.remove('show');
+            imsiDrawer.classList.remove('show');
+        }
+
+        // ================== Drawer resize ==================
+        let drawerResizing = false, drawerStartX = 0, drawerStartWidth = 0;
+        let savedDrawerWidth = 0;
+
+        function loadDrawerWidth() {
+            savedDrawerWidth = parseInt(localStorage.getItem('imsi_drawer_width') || '0', 10);
+            if (savedDrawerWidth >= 320) {
+                const maxW = window.innerWidth * 0.95;
+                const w = Math.min(savedDrawerWidth, maxW);
+                imsiDrawer.style.width = w + 'px';
+            }
+        }
+
+        function initDrawerResize() {
+            imsiDrawerResizer.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                drawerResizing = true;
+                drawerStartX = e.clientX;
+                drawerStartWidth = imsiDrawer.getBoundingClientRect().width;
+                imsiDrawerResizer.classList.add('resizing');
+                document.body.style.cursor = 'col-resize';
+                document.body.style.userSelect = 'none';
+                document.documentElement.addEventListener('mousemove', doDrawerResize);
+                document.documentElement.addEventListener('mouseup', stopDrawerResize);
+            });
+            window.addEventListener('resize', () => {
+                if (!imsiDrawer.classList.contains('show')) return;
+                const maxW = window.innerWidth * 0.95;
+                if (imsiDrawer.getBoundingClientRect().width > maxW) {
+                    imsiDrawer.style.width = maxW + 'px';
+                }
+            });
+        }
+
+        function doDrawerResize(e) {
+            if (!drawerResizing) return;
+            const delta = drawerStartX - e.clientX;   // dragging left = larger
+            const minW = 320;
+            const maxW = window.innerWidth * 0.95;
+            const newW = Math.max(minW, Math.min(maxW, drawerStartWidth + delta));
+            imsiDrawer.style.width = newW + 'px';
+        }
+
+        function stopDrawerResize() {
+            if (!drawerResizing) return;
+            drawerResizing = false;
+            imsiDrawerResizer.classList.remove('resizing');
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+            document.documentElement.removeEventListener('mousemove', doDrawerResize);
+            document.documentElement.removeEventListener('mouseup', stopDrawerResize);
+            const w = Math.round(imsiDrawer.getBoundingClientRect().width);
+            localStorage.setItem('imsi_drawer_width', String(w));
+        }
+
+        // ================== Start ==================
+        init();
+    </script>
+</body>
+</html>

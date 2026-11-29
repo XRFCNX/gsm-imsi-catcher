@@ -1,0 +1,6 @@
+# Print catched IMSIs
+
+tshark -q -i lo -l -Y 'gsmtap && (e212.imsi || e212.assoc.imsi || gsm_a.dtap.msg_rr_type == 0x21 || gsm_a.dtap.msg_rr_type == 0x22 || gsm_a.dtap.msg_mm_type == 0x08 || gsm_a.dtap.msg_mm_type == 0x19 || gsm_a.dtap.msg_mm_type == 0x24 || gsm_a.dtap.msg_mm_type == 0x01)' -V | awk '
+/^[[:space:]]*Message Type:/ { sub(/^[[:space:]]+/, ""); msg=$0 }
+/^[[:space:]]*IMSI:/ { sub(/^[[:space:]]+/, ""); n++; printf "[%d] %s | %s | %s\n", n, strftime("%H:%M:%S"), msg, $0; fflush() }
+'
